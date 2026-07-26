@@ -26,7 +26,17 @@ def predict_sentiment(text):
         # maksimal 512 token
         result = classifier(text[:512])[0]
 
-        label = result["label"]
+        llabel = result["label"].lower()
+
+        if label == "positive":
+            label = "Positive"
+
+        elif label == "neutral":
+            label = "Neutral"
+
+        elif label == "negative":
+            label = "Negative"
+
         score = round(result["score"], 4)
 
         return label, score

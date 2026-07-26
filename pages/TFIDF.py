@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import hashlib
 import os
 
 from utils.tfidf import extract_keywords
@@ -13,6 +14,7 @@ st.set_page_config(
 st.title("🔑 Analisis Keyword TF-IDF")
 
 DATASET = "output/dataset_hasil.xlsx"
+OUTPUT = "output/hasil_tfidf.xlsx"
 
 if not os.path.exists(DATASET):
     st.error("dataset_hasil.xlsx belum tersedia.")
@@ -21,10 +23,46 @@ if not os.path.exists(DATASET):
 df = pd.read_excel(DATASET)
 
 if "Isi" not in df.columns:
-    st.error("Kolom 'Isi' tidak ditemukan.")
+    st.error("Kolom Isi tidak ditemukan.")
     st.stop()
 
-if st.button("Hitung TF-IDF"):
+# =====================================
+# HASH DATASET
+# =====================================
+
+text = (
+    df["Isi"]
+    .fillna("")
+    .astype(str)
+    .str.strip()
+    .to_json(force_ascii=False)
+)
+
+current_hash = hashlib.md5(
+    text.encode("utf-8")
+).hexdigest()
+
+need_process = True
+
+if os.path.exists(OUTPUT):
+
+    old = pd.read_excel(OUTPUT)
+
+    if (
+        "Hash_TFIDF" in old.columns
+        and len(old) > 0
+        and old.loc[0, "Hash_TFIDF"] == current_hash
+    ):
+        need_process = False
+        keyword_df = old.drop(columns=["Hash_TFIDF"])
+
+# =====================================
+# PROSES JIKA DATASET BERUBAH
+# =====================================
+
+if need_process:
+
+    st.info("Dataset berubah. Menghitung TF-IDF...")
 
     texts = (
         df["Isi"]
@@ -35,31 +73,45 @@ if st.button("Hitung TF-IDF"):
 
     keywords = extract_keywords(texts)
 
-    if len(keywords) == 0:
-        st.warning("Tidak ada keyword yang dapat dihitung.")
-        st.stop()
-
     keyword_df = pd.DataFrame(
         keywords,
-        columns=["Keyword", "Score"]
+        columns=[
+            "Keyword",
+            "Score"
+        ]
     )
 
-    st.success("Perhitungan TF-IDF berhasil.")
+    keyword_df["Hash_TFIDF"] = ""
 
-    st.dataframe(
-        keyword_df,
-        use_container_width=True
+    keyword_df.loc[
+        0,
+        "Hash_TFIDF"
+    ] = current_hash
+
+    keyword_df.to_excel(
+        OUTPUT,
+        index=False
     )
 
-    st.bar_chart(
-        keyword_df.set_index("Keyword")
-    )
+    st.success("TF-IDF berhasil dihitung.")
 
-    csv = keyword_df.to_csv(index=False).encode("utf-8")
+else:
 
-    st.download_button(
-        label="⬇ Download Hasil TF-IDF (CSV)",
-        data=csv,
-        file_name="hasil_tfidf.csv",
-        mime="text/csv"
-    )
+    st.success("✅ Dataset tidak berubah. Menggunakan hasil TF-IDF sebelumnya.")
+
+# =====================================
+# TAMPILKAN
+# =====================================
+
+st.dataframe(
+    keyword_df.drop(
+        columns=["Hash_TFIDF"],
+        errors="ignore"
+    ),
+    use_container_width=True,
+    hide_index=True
+)
+
+st.bar_chart(
+    keyword_df.set_index("Keyword")["Score"]
+)
